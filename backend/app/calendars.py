@@ -1462,7 +1462,7 @@ class Calendars:
         found.sort(key=lambda o: (o["start"][:10], not o["all_day"], o["start"]))
         events = {
             "id": "events",
-            "title": "Today" if ahead == 1 else "Coming up",
+            "title": "Today's events" if ahead == 1 else "Coming up",
             "items": [_day_item(o, z, here, ahead == 1) for o in found[:limit]],
             "more": max(0, len(found) - limit),
             "open": f"/{'day' if ahead == 1 else 'agenda'}/{here.date().isoformat()}",

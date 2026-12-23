@@ -29,7 +29,7 @@ def test_today_lists_all_day_first_marks_what_is_on_now_and_skips_tasks(client):
     on = add(client, kim, title="Standup", start=at(-10), end=at(10), location="Room 2")
     cards = day(client, kim)
     items = cards["events"]["items"]
-    assert cards["events"]["title"] == "Today"
+    assert cards["events"]["title"] == "Today's events"
     assert [i["title"] for i in items] == ["Holiday", "Standup"]
     assert items[0]["snippet"] == "All day" and items[0]["when"] == today
     assert items[1]["badge"] == "Now" and "Room 2" in items[1]["snippet"]
