@@ -203,6 +203,12 @@ async def import_calendar(request: Request, calendar_id: str, body: ImportIn) ->
     return _run(_cal(request).import_file, calendar_id, body.text)
 
 
+@router.get("/brain/context")
+async def brain_context(request: Request) -> dict:
+    """Who the person meets with and about what, for Brain (only their own meetings)."""
+    return await _arun(_cal(request).brain_context())
+
+
 @router.get("/events")
 async def events(
     request: Request,

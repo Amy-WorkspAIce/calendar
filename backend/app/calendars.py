@@ -62,6 +62,10 @@ MAX_CALENDARS = 50
 MAX_ATTENDEES = 50
 MAX_REMINDERS = 5
 MAX_REMINDER_MINUTES = 28 * 24 * 60
+CONTEXT_PAST_DAYS = 14
+CONTEXT_AHEAD_DAYS = 21
+CONTEXT_MAX = 60
+CONTEXT_DESCRIPTION = 300
 USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
 DEFAULT_SETTINGS = {
     "timezone": "UTC",
@@ -92,6 +96,14 @@ def as_amy():
         yield
     finally:
         _for_amy.reset(token)
+
+
+def _when(o: dict, tz, clock: bool = True) -> str:
+    """An occurrence's day (and time) in the person's own time zone, for Brain's text."""
+    if o["all_day"]:
+        return dt.date.fromisoformat(o["start"][:10]).strftime("%a %d %b")
+    start = dt.datetime.fromisoformat(o["start"]).astimezone(tz)
+    return start.strftime("%a %d %b %H:%M" if clock else "%d %b")
 
 
 def _loads(value, default):
@@ -1291,6 +1303,58 @@ class Calendars:
             ]
         out.sort(key=lambda o: (o["start"][:10], not o["all_day"], o["start"]))
         return out
+
+    async def brain_context(self) -> dict:
+        """What Brain learns about the person's world (AMY-219, ``/api/brain/context``): who they
+        meet with and about what, from the last two weeks and the next three. Only meetings with
+        someone else, in their own calendars or ones they're invited to: never the rest of a
+        calendar someone shared with them, subscriptions or Tasks, and nothing they declined."""
+        me = (self.viewer() or "").lower()
+        tz = zone(self.settings()["timezone"])
+        today = dt.datetime.now(UTC)
+        first = today - dt.timedelta(days=CONTEXT_PAST_DAYS)
+        last = today + dt.timedelta(days=CONTEXT_AHEAD_DAYS)
+        meetings: dict[str, dict] = {}
+        for o in await self.occurrences(first, last):
+            invited = o.get("my_status") is not None
+            if o.get("my_status") == "declined" or not (o["source"] == "own" or invited):
+                continue
+            if o.get("tasks") or not o.get("event_id"):
+                continue
+            others = [a["username"] for a in o["attendees"] if a["username"].lower() != me]
+            if o["source"] != "own":
+                host = self.name_of(self.db.calendar(o["calendar_id"])["owner"])
+                others = ([host] if host and host.lower() != me else []) + others
+            others = list(dict.fromkeys(others))
+            if not others or not o["title"].strip():
+                continue
+            m = meetings.setdefault(o["event_id"], {"o": o, "people": others, "times": []})
+            m["times"].append(o)
+        entries, people, links, titles = [], {}, [], {}
+        for ref, m in sorted(meetings.items(), key=lambda kv: kv[1]["times"][0]["start"]):
+            o = m["o"]
+            title = " ".join(o["title"].split())[:150]
+            titles[title] = titles.get(title, 0) + 1
+            if titles[title] > 1:
+                title = f"{title} ({_when(m['times'][0], tz, False)})"
+            nxt = next((t for t in m["times"] if t["end"] >= iso_utc(today)), None)
+            if o["recurring"] and o["repeat"]:
+                when = f"Repeats {o['repeat'].lower()}"
+                when += f"; next {_when(nxt, tz)}" if nxt else ""
+            else:
+                when = ("Coming up " if nxt else "Was ") + _when(m["times"][0], tz)
+            bits = [f"Meeting in Calendar. {when}.", "With " + ", ".join(m["people"]) + "."]
+            if o["location"]:
+                bits.append(f"Where: {o['location'][:120]}.")
+            if o["description"].strip():
+                bits.append(" ".join(o["description"].split())[:CONTEXT_DESCRIPTION])
+            entries.append({"ref": ref, "title": title, "kind": "event", "details": " ".join(bits)})
+            links.append({"from": "self", "to": ref, "type": "attends"})
+            for u in m["people"]:
+                people[u.lower()] = {"ref": f"@{u.lower()}", "username": u}
+                links.append({"from": f"@{u.lower()}", "to": ref, "type": "attends"})
+        links += [{"from": "self", "to": p["ref"], "type": "meets_with"} for p in people.values()]
+        return {"entries": entries[:CONTEXT_MAX], "people": list(people.values()), "links": links}
 
     async def busy(
         self, username: str, first: dt.datetime, last: dt.datetime
