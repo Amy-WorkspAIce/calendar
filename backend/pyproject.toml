@@ -1,6 +1,6 @@
 [project]
 name = "amy-calendar"
-version = "0.4.0"
+version = "0.5.0"
 description = "Calendar: your events, shared calendars and Tasks on one calendar, for Amy-WorkspAIce."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
