@@ -22,6 +22,7 @@ from app.db import Database
 from app.reminders import Reminders
 from app.scopes import SCOPES
 from app.security import load_or_create_api_key, require_api_key
+from app.tasks_link import TasksLink
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -65,6 +66,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         client,
         settings.allow_hosts(),
         settings.tasks_url,
+        TasksLink(settings.tasks_url, settings.tasks_key, client)
+        if settings.tasks_url and settings.tasks_key
+        else None,
     )
     app.state.reminders = Reminders(app.state.calendars)
     app.state.mcp = McpServer(

@@ -15,7 +15,8 @@ from app.times import UTC, TimeError, parse_date, parse_local, zone
 
 INSTRUCTIONS = (
     "Calendar holds the person's events: their own calendars, calendars shared with them, "
-    "calendars they subscribe to (their Tasks time blocks and due dates can be one of these), and "
+    "calendars they subscribe to, their Tasks (the tasks they're assigned, with progress, and "
+    "their time blocks; read-only here, changed in Tasks), and "
     "events they're invited to. Before saying when something is, or planning anything, "
     "list_events. To schedule with other people, find_free_time first: you only ever see when "
     "others are busy, not what they're doing. Times are in the person's time zone, written "
@@ -82,7 +83,17 @@ def tools(cal: Calendars) -> list[McpTool]:
                 "with " + ", ".join(f"{a['username']} ({a['status']})" for a in o["attendees"])
             )
         if o["tasks"]:
-            bits.append("from Tasks")
+            t = o.get("task") or {}
+            state = [
+                "done" if t.get("done") else "",
+                "overdue" if t.get("overdue") else "",
+                "blocked" if t.get("blocked") else "",
+                f"{t['progress']['done']}/{t['progress']['total']} subtasks done"
+                if t.get("progress") else "",
+                "time block" if t.get("kind") == "block" else "",
+            ]  # fmt: skip
+            bits.append(" ".join(filter(None, [f"from Tasks {t.get('key') or ''}".strip(),
+                                               ", ".join(filter(None, state))])))  # fmt: skip
         ref = (
             f"id {o['event_id']}" + (f", occurrence {o['occurrence']}" if o["occurrence"] else "")
             if o["event_id"]
@@ -128,7 +139,9 @@ def tools(cal: Calendars) -> list[McpTool]:
         out = []
         for c in cals:
             kind = (
-                "Tasks feed"
+                "your Tasks, live and read-only"
+                if c["kind"] == "tasks"
+                else "Tasks feed"
                 if c["tasks"]
                 else ("subscribed, read-only" if c["kind"] == "subscription" else c["role"])
             )

@@ -5,6 +5,7 @@ import type { EventInput, Occurrence } from "../api";
 import { addDays, browserZone, fmt, sameDay, spanOf, startOfDay, startOfMonth, startOfWeek, wallIn, ymd } from "../dates";
 import { TimeGrid } from "./TimeGrid";
 import { chooseScope } from "./scope";
+import { TaskBits, taskClass } from "./TaskBits";
 
 export type Mode = "day" | "week" | "month" | "agenda";
 
@@ -154,7 +155,7 @@ export function Chip({ o, onOpen, draggable = false }: { o: Occurrence; onOpen: 
   const s = spanOf(o);
   return (
     <button
-      className={`chip-event c-${o.color} ${o.all_day ? "all-day" : ""} ${o.source === "invite" && o.my_status !== "accepted" ? "pending" : ""}`}
+      className={`chip-event c-${o.color} ${o.all_day ? "all-day" : ""} ${o.source === "invite" && o.my_status !== "accepted" ? "pending" : ""} ${taskClass(o)}`}
       draggable={draggable && o.can_edit}
       onDragStart={(e) => {
         e.dataTransfer.setData("text/x-occurrence", o.id);
@@ -169,6 +170,7 @@ export function Chip({ o, onOpen, draggable = false }: { o: Occurrence; onOpen: 
       {!o.all_day && <span className="chip-time">{fmt.time(s.start)}</span>}
       <span className="clamp1">{o.title}</span>
       {o.recurring && <Icon name="repeat" label="Repeats" size={12} />}
+      {o.tasks && <TaskBits o={o} />}
     </button>
   );
 }
@@ -267,7 +269,7 @@ function Agenda({ ctx, days, items }: { ctx: Ctx; days: Date[]; items: Occurrenc
               const s = spanOf(o);
               return (
                 <li key={o.id}>
-                  <button className="agenda-row" onClick={() => ctx.open(o)}>
+                  <button className={`agenda-row ${taskClass(o)}`} onClick={() => ctx.open(o)}>
                     <span className={`swatch c-${o.color}`} aria-hidden />
                     <span className="agenda-time">{o.all_day ? "All day" : `${fmt.time(s.start)} – ${fmt.time(s.end)}`}</span>
                     <span className="grow-text">
@@ -276,7 +278,7 @@ function Agenda({ ctx, days, items }: { ctx: Ctx; days: Date[]; items: Occurrenc
                         {[o.calendar, o.location, o.repeat && `repeats ${o.repeat}`, o.source === "invite" ? `invited · ${o.my_status}` : ""].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    {o.tasks && <Icon name="task" label="From Tasks" />}
+                    {o.tasks && <TaskBits o={o} size={16} />}
                   </button>
                 </li>
               );

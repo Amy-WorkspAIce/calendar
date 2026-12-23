@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     hub_secret: str | None = None
 
     tasks_url: str | None = None
+    tasks_key: str | None = None
     calendar_allow_hosts: str = ""
     reminders: bool = True
 

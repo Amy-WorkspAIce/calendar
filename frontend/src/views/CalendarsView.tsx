@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "@amy-workspaice/suite/icons";
 import { confirmDialog, promptDialog } from "@amy-workspaice/suite/dialog";
 import type { Ctx } from "../App";
-import type { Calendar } from "../api";
+import type { Calendar, TasksShow } from "../api";
 import { when } from "../dates";
 
 async function copy(text: string): Promise<boolean> {
@@ -26,6 +26,7 @@ export function CalendarsView({ ctx }: { ctx: Ctx }) {
   const [adding, setAdding] = useState(false);
   const mine = calendars.filter((c) => c.mine && c.kind === "own");
   const subs = calendars.filter((c) => c.mine && c.kind === "subscription");
+  const layer = calendars.find((c) => c.mine && c.kind === "tasks");
   const shared = calendars.filter((c) => !c.mine);
   const colors = system?.colors ?? ["magenta"];
 
@@ -69,28 +70,14 @@ export function CalendarsView({ ctx }: { ctx: Ctx }) {
           <CalendarCard key={c.id} ctx={ctx} c={c} colors={colors} run={run} />
         ))}
       </section>
+      <TasksSection ctx={ctx} layer={layer} colors={colors} run={run} />
       <section>
         <h2>Subscribed</h2>
-        <p className="muted small">
-          Read-only calendars from an address (ICS or webcal): holidays, a work calendar, or your Tasks time blocks and due dates.
-        </p>
-        <div className="card">
-          <h3>
-            <Icon name="task" /> Show your Tasks here
-          </h3>
-          {system?.tasks ? (
-            <p className="small">
-              In Tasks, open <strong>Settings → Calendar feed</strong>, turn it on and copy its address, then paste it below. Calendar reads it from
-              Tasks directly, so your time blocks and dated tasks show up here, and stay in Tasks.
-            </p>
-          ) : (
-            <p className="small muted">Install Tasks (or reinstall Calendar after it) so Calendar can read your Tasks calendar feed.</p>
-          )}
-        </div>
+        <p className="muted small">Read-only calendars from an address (ICS or webcal): holidays, a work calendar, a team's shared calendar.</p>
         <div className="row">
           <input
             className="grow-input"
-            placeholder="https://… or webcal://… or a Tasks feed link"
+            placeholder="https://… or webcal://…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void subscribe()}
@@ -119,6 +106,64 @@ export function CalendarsView({ ctx }: { ctx: Ctx }) {
         </section>
       )}
     </div>
+  );
+}
+
+const SHOW: { id: TasksShow; label: string }[] = [
+  { id: "assigned", label: "Assigned to me" },
+  { id: "watching", label: "I'm watching" },
+  { id: "projects", label: "Everything in my projects" },
+];
+
+function TasksSection({ ctx, layer, colors, run }: { ctx: Ctx; layer: Calendar | undefined; colors: string[]; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const { api, system, settings, setSettings } = ctx;
+  if (!system?.tasks) return null;
+  const save = (patch: { tasks_layer?: boolean; tasks_show?: TasksShow[] }) =>
+    run(async () => {
+      setSettings(await api.saveSettings(patch));
+    });
+  const show = settings?.tasks_show ?? ["assigned"];
+  const toggle = (id: TasksShow, on: boolean) => {
+    const next = SHOW.map((s) => s.id).filter((x) => (x === id ? on : show.includes(x)));
+    if (next.length) void save({ tasks_show: next });
+  };
+  return (
+    <section>
+      <h2>
+        <Icon name="task" /> Your Tasks
+      </h2>
+      {system.tasks_live ? (
+        <>
+          <p className="muted small">
+            The tasks you're on show here by themselves, read live from Tasks: due dates, start to due, milestones and your planned time blocks, with
+            what's done, overdue and how far along. Change them in Tasks; reminders come from Tasks too.
+          </p>
+          <label className="check">
+            <input type="checkbox" checked={settings?.tasks_layer ?? true} onChange={(e) => void save({ tasks_layer: e.target.checked })} />
+            Show my Tasks on my calendar
+          </label>
+          {layer && (
+            <>
+              <div className="row small">
+                <span className="label">Show</span>
+                {SHOW.map((s) => (
+                  <label key={s.id} className="check small">
+                    <input type="checkbox" checked={show.includes(s.id)} disabled={show.length === 1 && show.includes(s.id)} onChange={(e) => toggle(s.id, e.target.checked)} />
+                    {s.label}
+                  </label>
+                ))}
+              </div>
+              <CalendarCard ctx={ctx} c={layer} colors={colors} run={run} />
+            </>
+          )}
+        </>
+      ) : (
+        <p className="small muted">
+          Reinstall Calendar from the hub so it can read Tasks for each person. Until then, paste your Tasks calendar feed below (Tasks → Settings →
+          Calendar feed).
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -172,7 +217,7 @@ function CalendarCard({ ctx, c, colors, run }: { ctx: Ctx; c: Calendar; colors: 
       <div className="row">
         <span className={`swatch big c-${c.color}`} aria-hidden />
         <strong className="grow-text">{c.name}</strong>
-        {c.tasks && <span className="tag">Tasks</span>}
+        {c.tasks && <span className="tag">{c.kind === "tasks" ? "Live from Tasks" : "Tasks"}</span>}
         <select value={c.color} onChange={(e) => void run(() => api.updateCalendar(c.id, { color: e.target.value }))} aria-label="Color">
           {colors.map((x) => (
             <option key={x} value={x}>
@@ -188,9 +233,11 @@ function CalendarCard({ ctx, c, colors, run }: { ctx: Ctx; c: Calendar; colors: 
             <Icon name="restart" /> Refresh
           </button>
         )}
-        <button className="link small danger" onClick={() => void remove()}>
-          <Icon name="trash" /> Delete
-        </button>
+        {c.kind !== "tasks" && (
+          <button className="link small danger" onClick={() => void remove()}>
+            <Icon name="trash" /> Delete
+          </button>
+        )}
       </div>
       {c.kind === "subscription" && (
         <p className="small muted">
@@ -199,9 +246,10 @@ function CalendarCard({ ctx, c, colors, run }: { ctx: Ctx; c: Calendar; colors: 
           {c.error && <span className="error"> · {c.error}</span>}
         </p>
       )}
+      {c.kind === "tasks" && c.error && <p className="small error">{c.error}</p>}
       <label className="check small">
         <input type="checkbox" checked={c.free_busy} onChange={(e) => void run(() => api.updateCalendar(c.id, { free_busy: e.target.checked }))} />
-        Count its events when others look for a free time
+        {c.kind === "tasks" ? "Count my time blocks as busy when others look for a free time" : "Count its events when others look for a free time"}
       </label>
       {c.kind === "own" && (
         <>

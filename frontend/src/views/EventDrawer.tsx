@@ -5,6 +5,8 @@ import type { Ctx } from "../App";
 import type { EventDetail, EventInput, Occurrence, Slot, Status } from "../api";
 import { addDays, addMinutes, browserZone, fmt, fromYmd, hm, momentOf, reminderText, spanOf, startOfDay, wallIn, ymd } from "../dates";
 import { chooseScope } from "./scope";
+import { TaskBits, taskClass, taskLink, taskSummary } from "./TaskBits";
+import { useSuiteTheme } from "@amy-workspaice/suite/theme";
 
 export type Draft =
   | { kind: "new"; start?: Date; end?: Date; allDay?: boolean }
@@ -525,9 +527,14 @@ function Shell({ children, onClose }: { children: React.ReactNode; onClose: () =
 
 function ReadOnly({ o, onClose }: { o: Occurrence; onClose: () => void }) {
   const s = spanOf(o);
+  const suite = useSuiteTheme();
+  const link = taskLink(suite, o);
   return (
     <Shell onClose={onClose}>
-      <h2>{o.title}</h2>
+      <h2 className={taskClass(o)}>
+        {o.title} {o.task && <TaskBits o={o} size={16} />}
+      </h2>
+      {o.task && <p className="muted">{taskSummary(o)}</p>}
       <p>
         {o.all_day
           ? `${fmt.long(s.start)}${s.end.getTime() - s.start.getTime() > 86400000 ? ` – ${fmt.long(addDays(s.end, -1))}` : ""}, all day`
@@ -537,9 +544,18 @@ function ReadOnly({ o, onClose }: { o: Occurrence; onClose: () => void }) {
       {o.description && <p className="pre">{o.description}</p>}
       <p className="small faint">
         From {o.calendar}
-        {o.tasks ? ", your Tasks calendar feed: change it in Tasks." : ", a subscribed calendar: change it where it comes from."}
+        {o.task
+          ? ", read live from Tasks: tick it off or change it there."
+          : o.tasks
+            ? ", your Tasks calendar feed: change it in Tasks."
+            : ", a subscribed calendar: change it where it comes from."}
       </p>
       <div className="drawer-actions">
+        {link && (
+          <a className="button primary" href={link} target="_blank" rel="noopener">
+            <Icon name="external" /> Open in Tasks
+          </a>
+        )}
         <button onClick={onClose}>Close</button>
       </div>
     </Shell>

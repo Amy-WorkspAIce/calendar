@@ -207,6 +207,15 @@ a.button.disabled { opacity: 0.45; pointer-events: none; }
 .chip-event.pending { opacity: 0.7; }
 .chip-time { color: var(--ink-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
+.from-tasks.chip-event, .from-tasks.tg-event { border-left-style: dashed; }
+.task-done .clamp1, .task-done.tg-event .tg-event-title, .task-done .name, h2.task-done { text-decoration: line-through; color: var(--ink-muted); }
+.task-done.chip-event, .task-done.tg-event { opacity: 0.65; }
+.task-overdue.chip-event, .task-overdue.tg-event { box-shadow: inset 0 0 0 1px var(--danger); }
+.task-bits { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; color: var(--ink-muted); }
+.task-flag { color: var(--danger); font-size: 11px; font-weight: 600; }
+.task-progress { font-size: 11px; font-variant-numeric: tabular-nums; }
+a.button.primary { background: var(--magenta); color: var(--on-magenta); border-color: transparent; }
+
 .month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .month-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .month-head .label { padding: var(--space-1) var(--space-2); }

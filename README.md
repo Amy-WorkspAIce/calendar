@@ -18,9 +18,16 @@ Tasks time blocks alongside. Amy can read it, find a free time and add events fo
 
 Calendar owns **events**; Tasks owns **tasks and time blocks**. Neither copies the other:
 
-- Turn on the calendar feed in Tasks and paste its address into **Calendars and sharing →
-  Subscribed**. Calendar reads it straight from Tasks inside the install, so your time blocks
-  and dated tasks show here, read-only; change them in Tasks.
+- **Your Tasks show by themselves** (v0.2, AMY-215). With Tasks installed, everyone has a
+  read-only **Tasks** calendar, read live from Tasks for the days on screen (nothing copied):
+  the tasks assigned to you (or also ones you watch, or everything in your projects) on their
+  due dates or from start to due, milestones, and your planned time blocks. Each shows what's
+  done (ticked and struck through), overdue and how many subtasks are done; open it to jump to
+  the task in Tasks. Time blocks count as busy for "Find a time" (switch it off on the
+  calendar); due dates never do. Reminders stay in Tasks. Turn it off or choose what shows in
+  **Calendars and sharing → Your Tasks**. A Tasks feed link pasted before is replaced by it.
+  Calendar asks Tasks' `GET /api/me/calendar-items` with Tasks' key (`AMY_TASKS_KEY`, given by
+  the hub) and `X-Amy-As: <username>`, so each person sees only what Tasks lets them see.
 - Calendar publishes free/busy (`calendar:freebusy`) so the Tasks day planner can plan around
   real meetings.
 
@@ -49,7 +56,7 @@ Calendar owns **events**; Tasks owns **tasks and time blocks**. Neither copies t
 From the hub's Admin Dashboard: **Apps → Calendar → Install**. It runs on port 8570 with its
 data in `/data`. Open it from Home or the hub, and you're signed in.
 
-Optional settings: `AMY_TASKS_URL` (set by the hub when Tasks is installed) and
+Optional settings: `AMY_TASKS_URL` and `AMY_TASKS_KEY` (set by the hub when Tasks is installed) and
 `AMY_CALENDAR_ALLOW_HOSTS`, a comma-separated list of hosts inside your network that calendar
 addresses and ntfy may reach (for a self-hosted ntfy or calendar server).
 

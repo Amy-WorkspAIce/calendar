@@ -77,6 +77,7 @@ async def system(request: Request) -> dict:
         "accounts": bool(request.app.state.settings.hub_secret),
         "me": {"username": person} if person else None,
         "tasks": bool(request.app.state.settings.tasks_url),
+        "tasks_live": c.tasks is not None,
         "colors": list(COLORS),
         "counts": _run(c.counts) if c.me() is not None else {"invitations": 0},
     }
@@ -91,6 +92,8 @@ class SettingsIn(BaseModel):
     default_reminder: int | None = None
     ntfy_url: str | None = Field(default=None, max_length=500)
     ntfy_token: str | None = Field(default=None, max_length=200)
+    tasks_layer: bool | None = None
+    tasks_show: list[str] | None = Field(default=None, max_length=3)
 
 
 @router.get("/me/settings")

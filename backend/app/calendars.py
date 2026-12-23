@@ -13,8 +13,12 @@ set (``@owner``). A hub service account works in its sponsor's calendars (AMY-18
 yes, no or maybe, and an accepted event counts as busy for them. Only the calendar's owner and
 editors change the event; guests only answer.
 
-**Tasks** stays the owner of tasks and time blocks. Calendar shows them by reading the person's
-Tasks calendar feed (a subscription of the 'tasks' sort), and never copies them.
+**Tasks** stays the owner of tasks and time blocks. When Tasks is installed, each person has a
+read-only **Tasks** calendar (kind ``tasks``) whose items are read live from Tasks for the range
+shown (app.tasks_link): the tasks they're assigned with their progress, and their time blocks.
+Nothing is copied, so ticking a task in Tasks shows here within a minute. Time blocks count as
+busy (the calendar's free/busy switch); dated tasks never do. A pasted Tasks feed link from
+before is replaced by it.
 """
 
 import asyncio
@@ -32,6 +36,7 @@ from amy_common.identity import current
 from app import ics
 from app.db import Database, new_id, now
 from app.fetch import FetchError, fetch_text, tasks_feed_path
+from app.tasks_link import SHOW, TasksLink, TasksUnavailable
 from app.times import (
     UTC,
     TimeError,
@@ -66,6 +71,8 @@ DEFAULT_SETTINGS = {
     "work_days": [0, 1, 2, 3, 4],
     "default_reminder": 10,
     "ntfy_url": "",
+    "tasks_layer": True,
+    "tasks_show": ["assigned"],
 }
 
 _for_amy: ContextVar[bool] = ContextVar("calendar_for_amy", default=False)
@@ -113,13 +120,14 @@ def clean_reminders(values) -> list[int]:
 class Calendars:
     def __init__(self, db: Database, identity, sponsor_of: Callable[[str], str | None],
                  http: Callable[[], httpx.AsyncClient], allow: set[str] | None = None,
-                 tasks_url: str | None = None):  # fmt: skip
+                 tasks_url: str | None = None, tasks: TasksLink | None = None):  # fmt: skip
         self.db = db
         self.identity = identity
         self.sponsor_of = sponsor_of
         self.http = http
         self.allow = allow or set()
         self.tasks_url = tasks_url
+        self.tasks = tasks
         self._refreshing: dict[str, asyncio.Task] = {}
 
     def owner_name(self) -> str | None:
@@ -217,11 +225,27 @@ class Calendars:
             s["ntfy_url"] = url[:500]
         if "ntfy_token" in patch:
             s["ntfy_token"] = (patch["ntfy_token"] or "").strip()[:200]
+        if "tasks_show" in patch:
+            show = [x for x in SHOW if x in (patch["tasks_show"] or [])]
+            if not show:
+                raise CalendarError(
+                    "Show at least one kind of task: assigned, watching or projects."
+                )
+            s["tasks_show"] = show
+        if "tasks_layer" in patch:
+            s["tasks_layer"] = bool(patch["tasks_layer"])
+        self._put_settings(me, s)
+        if "tasks_layer" in patch:
+            self.ensure_tasks_layer()
+        if self.tasks is not None:
+            self.tasks.forget(self.name_of(me))
+        return self.public_settings()
+
+    def _put_settings(self, owner: str, s: dict) -> None:
         self.db.run(
             "INSERT INTO person_settings VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
-            (me, json.dumps(s)),
+            (owner, json.dumps(s)),
         )
-        return self.public_settings()
 
     def role(self, cal: dict) -> str | None:
         """owner, editor, viewer, or None."""
@@ -249,6 +273,7 @@ class Calendars:
     def visible(self) -> dict[str, str]:
         """Calendar id -> my role, for every calendar I can see."""
         me = self.mine()
+        self.ensure_tasks_layer()
         out = {
             r["id"]: "owner"
             for r in self.db.rows("SELECT id FROM calendars WHERE owner = ?", (me,))
@@ -269,6 +294,7 @@ class Calendars:
             (me,),
         )
         if row:
+            self.ensure_tasks_layer()
             return row
         t = now()
         cid = new_id()
@@ -276,7 +302,37 @@ class Calendars:
             "id": cid, "owner": me, "name": "Personal", "color": "magenta", "kind": "own",
             "url": "", "free_busy": 1, "position": 0, "created_at": t, "updated_at": t,
         })  # fmt: skip
+        self.ensure_tasks_layer()
         return self.db.calendar(cid)
+
+    def ensure_tasks_layer(self) -> None:
+        """Each person's live Tasks calendar, while Tasks is linked and they haven't turned it
+        off; it replaces a Tasks feed link they pasted before."""
+        me = self.me()
+        if me is None or self.tasks is None:
+            return
+        row = self.db.one("SELECT id FROM calendars WHERE owner = ? AND kind = 'tasks'", (me,))
+        on = self.settings(me)["tasks_layer"]
+        if row and not on:
+            self.db.run("DELETE FROM calendars WHERE id = ?", (row["id"],))
+            self._log("calendar", "Stopped showing your Tasks on your calendar", [], [], None)
+        if row or not on:
+            return
+        t = now()
+        self.db.insert("calendars", {
+            "id": new_id(), "owner": me, "name": "Tasks", "color": "cyan", "kind": "tasks",
+            "url": "", "free_busy": 1, "position": 1000, "created_at": t, "updated_at": t,
+        })  # fmt: skip
+        pasted = [
+            c for c in self.db.rows(
+                "SELECT * FROM calendars WHERE owner = ? AND kind = 'subscription'", (me,))
+            if tasks_feed_path(c["url"])
+        ]  # fmt: skip
+        for c in pasted:
+            self.db.run("DELETE FROM calendars WHERE id = ?", (c["id"],))
+        self._log("calendar", "Your Tasks now show on your calendar by themselves"
+                  + (", in place of the Tasks feed link you pasted" if pasted else ""),
+                  [], [], None)  # fmt: skip
 
     def shown_calendar(self, cal: dict, role: str) -> dict:
         mine = role == "owner"
@@ -285,7 +341,8 @@ class Calendars:
             "name": cal["name"],
             "color": cal["color"],
             "kind": cal["kind"],
-            "tasks": cal["kind"] == "subscription" and tasks_feed_path(cal["url"]) is not None,
+            "tasks": cal["kind"] == "tasks"
+            or (cal["kind"] == "subscription" and tasks_feed_path(cal["url"]) is not None),
             "role": role,
             "owner_name": self.label_of(cal["owner"]),
             "mine": mine,
@@ -424,6 +481,11 @@ class Calendars:
 
     def delete_calendar(self, calendar_id: str) -> None:
         cal, _ = self.calendar(calendar_id, "owner")
+        if cal["kind"] == "tasks":
+            s = self.settings(cal["owner"])
+            self._put_settings(cal["owner"], s | {"tasks_layer": False})
+            self.ensure_tasks_layer()
+            return
         mine = self.db.rows(
             "SELECT id FROM calendars WHERE owner = ? AND kind = 'own'", (cal["owner"],)
         )
@@ -1066,6 +1128,81 @@ class Calendars:
             "tasks": tasks_feed_path(cal["url"]) is not None,
         }
 
+    async def _tasks_of(self, cal: dict, first: dt.datetime, last: dt.datetime) -> dict:
+        """What the Tasks calendar's owner has in Tasks for ``[first, last)``, read live."""
+        owner = cal["owner"]
+        s = self.settings(owner)
+        z = zone(s["timezone"])
+        days = (first.astimezone(z).date(), (last - dt.timedelta(seconds=1)).astimezone(z).date())
+        try:
+            data = await self.tasks.items(self.name_of(owner), *days, s["tasks_show"])
+        except TasksUnavailable as exc:
+            if cal["error"] != str(exc):
+                self.db.update("calendars", cal["id"], {"error": str(exc)})
+            return {"items": [], "blocks": [], "zone": z}
+        if cal["error"] or not cal["fetched_at"] or cal["fetched_at"] < now() - 60:
+            self.db.update("calendars", cal["id"], {"error": None, "fetched_at": now()})
+        return data | {"zone": z}
+
+    def _task_out(self, cal: dict, item: dict, all_day: bool, start: str, end: str,
+                  busy: bool, task: dict) -> dict:  # fmt: skip
+        return {
+            "id": f"tasks:{cal['id']}:{task['kind']}:{task['id']}",
+            "event_id": None,
+            "occurrence": None,
+            "calendar_id": cal["id"],
+            "calendar": cal["name"],
+            "color": cal["color"],
+            "title": item["title"],
+            "location": "",
+            "description": task.get("project") or "",
+            "all_day": all_day,
+            "start": start,
+            "end": end,
+            "tz": "UTC",
+            "recurring": False,
+            "repeat": "",
+            "reminders": [],
+            "attendees": [],
+            "my_status": None,
+            "busy": busy,
+            "source": "tasks",
+            "can_edit": False,
+            "tasks": True,
+            "task": task,
+        }
+
+    async def _tasks_occurrences(self, cal: dict, first: dt.datetime,
+                                 last: dt.datetime) -> list[dict]:  # fmt: skip
+        data = await self._tasks_of(cal, first, last)
+        z = data["zone"]
+        out = []
+        for i in data["items"]:
+            end = dt.date.fromisoformat(i["end"]) + dt.timedelta(days=1)
+            task = {
+                "kind": "task", "id": i["id"], "key": i["key"], "path": i["path"],
+                "project": i["project"], "status": i["status"], "done": i["done"],
+                "overdue": i["overdue"], "blocked": i["blocked"], "progress": i["progress"],
+                "milestone": i["milestone"], "starts_only": i["starts_only"], "why": i["why"],
+                "list": i["list"],
+            }  # fmt: skip
+            out.append(self._task_out(cal, i, True, i["start"], end.isoformat(), False, task))
+        for b in data["blocks"]:
+            day = dt.date.fromisoformat(b["day"])
+            start = dt.datetime.combine(day, dt.time.fromisoformat(b["start"]), z)
+            stop = start + dt.timedelta(minutes=b["minutes"])
+            if stop <= first or start >= last:
+                continue
+            task = {
+                "kind": "block", "id": b["id"], "key": b["task"], "path": b["path"],
+                "project": b["project"] or "", "done": b["done"], "status": "",
+                "overdue": False, "blocked": False, "progress": None, "milestone": False,
+                "starts_only": False, "why": "planned", "list": False,
+            }  # fmt: skip
+            out.append(self._task_out(cal, b, False, iso_utc(start), iso_utc(stop),
+                                      bool(cal["free_busy"]), task))  # fmt: skip
+        return out
+
     async def _fresh(self, cals: list[dict]) -> list[dict]:
         stale = [
             c
@@ -1121,6 +1258,11 @@ class Calendars:
                 except ics.IcsError:
                     continue
                 out += [self._sub_out(i, cal) for i in items]
+        layers = [c for c in cals if c["kind"] == "tasks" and self.tasks is not None]
+        for part in await asyncio.gather(
+            *(self._tasks_occurrences(c, first, last) for c in layers)
+        ):
+            out += part
         name = self.viewer()
         if invitations and name and calendar_ids is None:
             rows = self.db.rows(
@@ -1174,6 +1316,12 @@ class Calendars:
                 except ics.IcsError:
                     continue
                 spans += [(i["start"], i["end"]) for i in items if i["busy"] and not i["all_day"]]
+            if cal["kind"] == "tasks" and self.tasks is not None:
+                spans += [
+                    (dt.datetime.fromisoformat(o["start"]), dt.datetime.fromisoformat(o["end"]))
+                    for o in await self._tasks_occurrences(cal, first, last)
+                    if o["busy"] and not o["task"]["done"]
+                ]
         name = self.name_of(owner) or username or ""
         for e in self.db.rows(
             "SELECT e.* FROM events e JOIN invitations i ON i.event_id = e.id WHERE i.username = ? "

@@ -4,6 +4,7 @@ import type { Ctx } from "../App";
 import type { Occurrence } from "../api";
 import { addDays, addMinutes, fmt, minutesOf, sameDay, spanOf, startOfDay, ymd } from "../dates";
 import { Chip } from "./CalendarView";
+import { TaskBits, taskClass } from "./TaskBits";
 
 const HOUR = 48;
 const SNAP = 15;
@@ -215,7 +216,7 @@ export function TimeGrid({ ctx, days, items, onDay, onMove, onCreate }: {
                 return (
                   <div
                     key={seg.o.id}
-                    className={`tg-event c-${seg.o.color} ${p ? "dragging" : ""} ${seg.o.can_edit ? "editable" : ""} ${seg.o.source === "invite" && seg.o.my_status !== "accepted" ? "pending" : ""} ${height < 36 ? "short" : ""}`}
+                    className={`tg-event c-${seg.o.color} ${p ? "dragging" : ""} ${seg.o.can_edit ? "editable" : ""} ${seg.o.source === "invite" && seg.o.my_status !== "accepted" ? "pending" : ""} ${height < 36 ? "short" : ""} ${taskClass(seg.o)}`}
                     style={{
                       top,
                       height,
@@ -237,7 +238,7 @@ export function TimeGrid({ ctx, days, items, onDay, onMove, onCreate }: {
                     <span className="tg-event-title">
                       {seg.o.title}
                       {seg.o.recurring && <Icon name="repeat" size={12} label="Repeats" />}
-                      {seg.o.tasks && <Icon name="task" size={12} label="From Tasks" />}
+                      {seg.o.tasks && <TaskBits o={seg.o} />}
                     </span>
                     <span className="tg-event-time">
                       {fmt.time(s.start)} – {fmt.time(s.end)}

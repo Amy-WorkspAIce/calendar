@@ -62,7 +62,7 @@ export type Calendar = {
   id: string;
   name: string;
   color: string;
-  kind: "own" | "subscription";
+  kind: "own" | "subscription" | "tasks";
   tasks: boolean;
   role: Role;
   owner_name: string;
@@ -99,9 +99,28 @@ export type Occurrence = {
   attendees: Attendee[];
   my_status: Status | null;
   busy: boolean;
-  source: "own" | "shared" | "subscription" | "invite";
+  source: "own" | "shared" | "subscription" | "invite" | "tasks";
   can_edit: boolean;
   tasks: boolean;
+  task?: TaskInfo;
+};
+
+/** A task or time block on someone's Tasks calendar, read live from Tasks. */
+export type TaskInfo = {
+  kind: "task" | "block";
+  id: string;
+  key: string | null;
+  path: string;
+  project: string;
+  status: string;
+  done: boolean;
+  overdue: boolean;
+  blocked: boolean;
+  progress: { done: number; total: number } | null;
+  milestone: boolean;
+  starts_only: boolean;
+  why: "assigned" | "watching" | "projects" | "planned";
+  list: boolean;
 };
 
 /** A stored event (a whole series), with wall-clock times in its own zone. */
@@ -158,13 +177,18 @@ export type Settings = {
   default_reminder: number | null;
   ntfy_url: string;
   ntfy_token_set: boolean;
+  tasks_layer: boolean;
+  tasks_show: TasksShow[];
 };
+
+export type TasksShow = "assigned" | "watching" | "projects";
 
 export type SystemInfo = {
   version: string;
   accounts: boolean;
   me: { username: string } | null;
   tasks: boolean;
+  tasks_live: boolean;
   colors: string[];
   counts: { invitations: number };
 };
