@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from amy_common.backup import apply_pending_restore, backup_router, sqlite_export
+from amy_common.dav import DavStore, dav_router
 from amy_common.hub_accounts import HubAccounts
 from amy_common.mcp import McpServer
 from amy_common.people import People
@@ -18,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__, routes, tools
 from app.calendars import Calendars
 from app.config import Settings, get_settings
+from app.dav import CalendarDav
 from app.db import Database
 from app.reminders import Reminders
 from app.scopes import SCOPES
@@ -71,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else None,
     )
     app.state.reminders = Reminders(app.state.calendars)
+    app.state.dav = DavStore(settings.data_dir / "dav.db")
     app.state.mcp = McpServer(
         "Calendar", __version__, tools.INSTRUCTIONS, tools.tools(app.state.calendars),
         scopes=SCOPES,
@@ -83,7 +86,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     )
     app.include_router(routes.public)
-    app.include_router(app.state.people.router(on_deleted=app.state.calendars.delete_person))
+
+    def forget(username: str) -> None:
+        app.state.dav.forget_person(username)
+        app.state.calendars.delete_person(username)
+
+    app.include_router(app.state.people.router(on_deleted=forget))
+    app.include_router(
+        dav_router(
+            CalendarDav(app.state.calendars),
+            app.state.dav,
+            "Calendar",
+            require_api_key,
+            app.state.calendars.person,
+        )
+    )
     app.include_router(routes.router)
     app.include_router(app.state.hub_accounts.router(require_api_key))
     app.include_router(routes.mcp)
@@ -125,7 +142,7 @@ def _mount_frontend(app: FastAPI, settings: Settings) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str) -> FileResponse:
-        if path.split("/", 1)[0] in ("api", "mcp"):
+        if path.split("/", 1)[0] in ("api", "mcp", "dav", ".well-known"):
             raise HTTPException(404, "Not found")
         candidate = (static / path).resolve()
         if path and candidate.is_file() and candidate.is_relative_to(static.resolve()):

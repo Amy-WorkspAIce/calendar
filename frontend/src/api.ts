@@ -199,7 +199,7 @@ export type Slot = { start: string; end: string; local: string };
 export class Api {
   constructor(private key: string) {}
 
-  private async raw(path: string, init: RequestInit = {}): Promise<Response> {
+  async raw(path: string, init: RequestInit = {}): Promise<Response> {
     const json = typeof init.body === "string";
     const resp = await fetch(path, {
       ...init,

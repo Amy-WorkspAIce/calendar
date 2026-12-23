@@ -14,6 +14,22 @@ Tasks time blocks alongside. Amy can read it, find a free time and add events fo
 - A **private feed address** per calendar lets your phone or another calendar app subscribe
   (read-only). Turn it off and the address stops working.
 
+## Sync with your phone (v0.4)
+
+Calendar speaks CalDAV, so iPhone and Mac Calendar, Android (with DAVx5) and Thunderbird can
+read and change your calendars, both ways (AMY-217). In **Settings > Phone sync** make an
+app password for each device (it's shown once; revoke it there when you lose the device), then
+add an account on the device with the server address shown there (`https://your-host/dav/`),
+your username and that app password. Never your hub password.
+
+- Calendars you own or may edit sync both ways. A change from a phone goes through the same
+  checks as one made here, keeps invitations, and can be undone in Activity.
+- Subscriptions, calendars shared with you to view, and your Tasks layer are read-only on the
+  device.
+- **HTTPS:** iPhones expect it. Over plain `http://` turn off **Use SSL** in the account's
+  Advanced settings and set the port. Putting the suite behind HTTPS (AMY-12) fixes both
+  that and the password travelling unencrypted on your network.
+
 ## Calendar and Tasks
 
 Calendar owns **events**; Tasks owns **tasks and time blocks**. Neither copies the other:

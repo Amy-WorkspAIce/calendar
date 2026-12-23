@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@amy-workspaice/suite/icons";
+import { PhoneSync } from "@amy-workspaice/suite/phonesync";
+import "@amy-workspaice/suite/phonesync.css";
 import type { Ctx } from "../App";
 import type { Activity, EventDetail, Occurrence, Settings, Status } from "../api";
 import { addDays, browserZone, fmt, fromYmd, momentOf, reminderText, spanOf, when, ymd } from "../dates";
@@ -201,6 +203,10 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             {settings.ntfy_token_set && <button onClick={() => void save({ ntfy_token: "" })}>Remove</button>}
           </div>
         </label>
+      </section>
+      <section>
+        <h2>Phone sync</h2>
+        <PhoneSync api={api} appName="Calendar" onError={onError} />
       </section>
       {saved && <p className="small ok">{saved}</p>}
     </div>
