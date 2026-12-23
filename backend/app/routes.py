@@ -291,6 +291,12 @@ async def invitations(request: Request) -> list[dict]:
     return _run(_cal(request).invitations)
 
 
+@router.get("/my-day")
+async def my_day(request: Request) -> dict:
+    """Cards for Home's My day: today's events and invitations waiting for an answer."""
+    return await _arun(_cal(request).my_day())
+
+
 @router.get("/freebusy")
 async def freebusy(request: Request, users: str, start: str = Query(..., alias="from"),
                    end: str = Query("", alias="to"), tz: str = "UTC") -> dict:  # fmt: skip

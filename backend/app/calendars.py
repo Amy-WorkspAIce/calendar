@@ -1444,6 +1444,39 @@ class Calendars:
         )
         return [self.detail(r["id"]) for r in rows]
 
+    async def my_day(self, limit: int = 6) -> dict:
+        """Home's My day cards: today's events in the person's own time zone (or the next ones,
+        when today is free) and invitations waiting for an answer. Tasks items are left out:
+        Home shows tasks itself."""
+        z = zone(self.settings()["timezone"])
+        here = dt.datetime.now(z)
+        start = dt.datetime.combine(here.date(), dt.time(), z).astimezone(UTC)
+        ahead = 1
+        found: list[dict] = []
+        for ahead in (1, 7):
+            occs = await self.occurrences(start, start + dt.timedelta(days=ahead))
+            found = [o for o in occs if not o["tasks"] and o["my_status"] != "declined"
+                     and (o["all_day"] or _instant(o["end"]) > here)]  # fmt: skip
+            if found:
+                break
+        found.sort(key=lambda o: (o["start"][:10], not o["all_day"], o["start"]))
+        events = {
+            "id": "events",
+            "title": "Today" if ahead == 1 else "Coming up",
+            "items": [_day_item(o, z, here, ahead == 1) for o in found[:limit]],
+            "more": max(0, len(found) - limit),
+            "open": f"/{'day' if ahead == 1 else 'agenda'}/{here.date().isoformat()}",
+        }
+        waiting = [e for e in self.invitations() if e["my_status"] == "needs-action"]
+        invites = {
+            "id": "invitations",
+            "title": "Invitations",
+            "items": [_invite_item(e, z) for e in waiting[:limit]],
+            "more": max(0, len(waiting) - limit),
+            "open": "/agenda",
+        }
+        return {"app": "calendar", "cards": [c for c in (events, invites) if c["items"]]}
+
     def my_export(self) -> dict:
         me = self.mine()
         cals = self.db.rows("SELECT * FROM calendars WHERE owner = ?", (me,))
@@ -1500,3 +1533,49 @@ def _until_day(rule: str, day: dt.date) -> str:
     return ";".join(
         [*parts, "UNTIL=" + (day - dt.timedelta(days=1)).strftime("%Y%m%d") + "T000000"]
     )
+
+
+def _instant(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _clock(text: str, z) -> dt.datetime:
+    return _instant(text).astimezone(z)
+
+
+def _day_item(o: dict, z, here: dt.datetime, today: bool) -> dict:
+    """One event as a My day item: its time in the person's zone, where, and whose calendar."""
+    if o["all_day"]:
+        day = dt.date.fromisoformat(o["start"][:10])
+        when = day.isoformat()
+        time = "All day" if today else f"{day:%a %d %b}, all day"
+        now_on = False
+    else:
+        start, end = _clock(o["start"], z), _clock(o["end"], z)
+        when = start.isoformat()
+        time = f"{start:%H:%M}–{end:%H:%M}" if today else f"{start:%a %d %b}, {start:%H:%M}"
+        now_on = start <= here < end
+    bits = [time, o["location"], o["calendar"] if o["source"] != "own" else ""]
+    badge = "Now" if now_on else ("Maybe" if o["my_status"] == "tentative" else "")
+    return {
+        "id": o["id"], "title": o["title"], "kind": "event", "when": when,
+        "snippet": " · ".join(b for b in bits if b), "badge": badge,
+        "open": f"/e/{o['event_id']}" if o["event_id"] else f"/day/{when[:10]}",
+    }  # fmt: skip
+
+
+def _invite_item(e: dict, z) -> dict:
+    """An invitation as a My day item: when it is and who asked."""
+    if e["all_day"]:
+        when = str(e["start"])[:10]
+        time = f"{dt.date.fromisoformat(when):%a %d %b}, all day"
+    else:
+        start = to_utc(parse_local(e["start"]), e["tz"]).astimezone(z)
+        when = start.isoformat()
+        time = f"{start:%a %d %b}, {start:%H:%M}"
+    by = e.get("created_by") or ""
+    return {
+        "id": e["id"], "title": e["title"], "kind": "invitation", "when": when,
+        "snippet": " · ".join(b for b in (time, f"from {by}" if by else "") if b),
+        "badge": "Reply", "open": f"/e/{e['id']}",
+    }  # fmt: skip
