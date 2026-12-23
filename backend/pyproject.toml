@@ -1,0 +1,59 @@
+[project]
+name = "amy-calendar"
+version = "0.1.0"
+description = "Calendar: your events, shared calendars and Tasks on one calendar, for Amy-WorkspAIce."
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.4",
+    "httpx>=0.27",
+    "icalendar>=6",
+    "recurring-ical-events>=3",
+    "python-dateutil>=2.9",
+    "tzdata>=2024.1",
+    "amy-common @ https://github.com/Amy-WorkspAIce/common/archive/refs/tags/v0.17.0.tar.gz",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "E501"]
+"app/db.py" = ["E501", "S608"]
+"app/tools.py" = ["E501"]
+"app/calendars.py" = ["E501", "S608"]
+"app/ics.py" = ["E501"]
+"app/routes.py" = ["E501"]
+"app/times.py" = ["E501"]
+"app/reminders.py" = ["E501"]
+"app/main.py" = ["E501"]
+"app/config.py" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "calendar",
+  "name": "Calendar",
+  "description": "Your calendars, private to you and shared when you choose: repeating events, invitations and free/busy, reminders to your phone, ICS import and subscriptions, and your Tasks time blocks alongside.",
+  "icon": "https://raw.githubusercontent.com/Amy-WorkspAIce/brand/main/logos/amy-workspaice-app-icon-512.png",
+  "image": "ghcr.io/amy-workspaice/calendar",
+  "port": 8570,
+  "health": "/health",
+  "data": "/data",
+  "key_env": "AMY_API_KEY",
+  "mcp": "/mcp",
+  "provides": {
+    "calendar": {
+      "key_env": "AMY_API_KEY"
+    }
+  },
+  "requires": {
+    "tasks": {
+      "url_env": "AMY_TASKS_URL",
+      "key_env": "AMY_TASKS_KEY",
+      "optional": true
+    }
+  },
+  "service_accounts": "/api/service-accounts/hub",
+  "scopes": [
+    {
+      "id": "calendar:freebusy",
+      "label": "See when people are busy",
+      "description": "Busy times only (no titles or details), and finding a free time for a group",
+      "write": false,
+      "admin": false
+    },
+    {
+      "id": "calendar:read",
+      "label": "Read calendars",
+      "description": "The sponsor's calendars and events, calendars shared with them, and their invitations",
+      "write": false,
+      "admin": false
+    },
+    {
+      "id": "calendar:write",
+      "label": "Change calendars",
+      "description": "Add, move and delete events, answer invitations, and manage the sponsor's calendars",
+      "write": true,
+      "admin": false
+    }
+  ],
+  "available": true,
+  "identity_env": "AMY_HUB_SECRET"
+}
