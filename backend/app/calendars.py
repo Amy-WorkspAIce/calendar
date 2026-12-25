@@ -1541,6 +1541,29 @@ class Calendars:
         }
         return {"app": "calendar", "cards": [c for c in (events, invites) if c["items"]]}
 
+    async def search(self, q: str, limit: int = 20) -> list[dict]:
+        """Home's one search box (AMY-212): events whose words match, from a month back to a
+        year ahead, each once (a repeating one at its next time), coming ones first."""
+        if not q.strip():
+            return []
+        z = zone(self.settings()["timezone"])
+        here = dt.datetime.now(z)
+        start = dt.datetime.combine(here.date(), dt.time(), z).astimezone(UTC)
+        occs = await self.occurrences(start - dt.timedelta(days=30), start + dt.timedelta(days=365),
+                                      q=q.strip()[:200])  # fmt: skip
+        coming, past = [], []
+        for o in sorted(occs, key=lambda o: o["start"]):
+            ended = not o["all_day"] and _instant(o["end"]) <= here
+            (past if ended or o["start"][:10] < here.date().isoformat() else coming).append(o)
+        seen: set[str] = set()
+        out = []
+        for o in coming + past[::-1]:
+            key = o["event_id"] or o["id"]
+            if key not in seen:
+                seen.add(key)
+                out.append(_day_item(o, z, here, False))
+        return out[:limit]
+
     def my_export(self) -> dict:
         me = self.mine()
         cals = self.db.rows("SELECT * FROM calendars WHERE owner = ?", (me,))

@@ -6,7 +6,8 @@ import type { EventDetail, EventInput, Occurrence, Slot, Status } from "../api";
 import { addDays, addMinutes, browserZone, fmt, fromYmd, hm, momentOf, reminderText, spanOf, startOfDay, wallIn, ymd } from "../dates";
 import { chooseScope } from "./scope";
 import { TaskBits, taskClass, taskLink, taskSummary } from "./TaskBits";
-import { useSuiteTheme } from "@amy-workspaice/suite/theme";
+import { useSuiteTheme, type SuiteTheme } from "@amy-workspaice/suite/theme";
+import { appLink } from "@amy-workspaice/suite/people";
 import { PersonPicker, suggestFrom } from "@amy-workspaice/suite/picker";
 
 export type Draft =
@@ -139,6 +140,16 @@ function changes(before: EventInput, after: EventInput): EventInput {
   return out as EventInput;
 }
 
+/** Where an event's meeting notes open in Docs (AMY-220): Docs finds the page for this event, or
+ * makes it with the title, time and guests. One page per meeting of a repeating event. */
+export function notesLink(suite: SuiteTheme | null, d: EventDetail, saved: EventInput, o: Occurrence | null): string | null {
+  const p = new URLSearchParams({ event: d.id, title: saved.title ?? d.title, start: saved.start ?? d.start, end: saved.end ?? "", tz: saved.tz ?? "" });
+  if (saved.all_day) p.set("all_day", "true");
+  if (o?.recurring && o.occurrence) p.set("occurrence", o.occurrence);
+  for (const g of [d.organizer, ...d.attendees.map((a) => a.username)]) if (g) p.append("guest", g);
+  return appLink(suite, "docs", `/meeting?${p}`);
+}
+
 export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; onClose: () => void }) {
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [form, setForm] = useState<Form | null>(() => (draft.kind === "new" ? blank(ctx, draft) : null));
@@ -148,6 +159,7 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
   const search = useMemo(() => suggestFrom((path) => ctx.api.raw(path)), [ctx.api]);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const occurrence = draft.kind === "new" ? null : draft.occurrence;
+  const suite = useSuiteTheme();
 
   useEffect(() => {
     if (draft.kind !== "edit") return;
@@ -172,6 +184,7 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
   }, [onClose]);
 
   const editable = draft.kind === "new" || (detail?.can_edit ?? false);
+  const notes = detail && initial && draft.kind === "edit" ? notesLink(suite, detail, initial, occurrence) : null;
   const calendars = useMemo(() => ctx.calendars.filter((c) => c.kind === "own" && (c.role === "owner" || c.role === "editor")), [ctx.calendars]);
   const zones = useMemo(() => {
     const list = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
@@ -485,6 +498,11 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
           </button>
         )}
         <button onClick={onClose}>{editable ? "Cancel" : "Close"}</button>
+        {notes && (
+          <a className="button secondary" href={notes} target="_blank" rel="noreferrer" title="Open this meeting's notes in Docs, or start them">
+            <Icon name="doc" /> Meeting notes
+          </a>
+        )}
         {detail?.can_edit && (
           <button className="link danger" onClick={() => void remove()}>
             <Icon name="trash" /> Delete

@@ -11,6 +11,7 @@ from amy_common.dav import DavStore, dav_router
 from amy_common.hub_accounts import HubAccounts
 from amy_common.mcp import McpServer
 from amy_common.people import People
+from amy_common.search import search_router
 from amy_common.suggest import PeopleSuggest
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
@@ -28,6 +29,15 @@ from app.security import load_or_create_api_key, require_api_key
 from app.tasks_link import TasksLink
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def _finder(app: FastAPI):
+    """Events for Home's one search box, as the person asking sees them (AMY-212)."""
+
+    async def find(q: str, limit: int) -> list[dict]:
+        return await app.state.calendars.search(q, limit)
+
+    return find
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -104,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     )
     app.include_router(routes.router)
+    app.include_router(search_router("Calendar", _finder(app), require_api_key))
     app.include_router(app.state.hub_accounts.router(require_api_key))
     app.include_router(routes.mcp)
     _mount_frontend(app, settings)
