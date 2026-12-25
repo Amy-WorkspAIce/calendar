@@ -73,8 +73,10 @@ From the hub's Admin Dashboard: **Apps → Calendar → Install**. It runs on po
 data in `/data`. Open it from Home or the hub, and you're signed in.
 
 Optional settings: `AMY_TASKS_URL` and `AMY_TASKS_KEY` (set by the hub when Tasks is installed) and
-`AMY_CALENDAR_ALLOW_HOSTS`, a comma-separated list of hosts inside your network that calendar
-addresses and ntfy may reach (for a self-hosted ntfy or calendar server).
+`AMY_FETCH_ALLOW_HOSTS`, the suite-wide comma-separated list of hosts inside your network that
+calendar addresses and ntfy may reach (names, addresses or ranges like `192.168.50.0/24`, for a
+self-hosted ntfy or calendar server; the older `AMY_CALENDAR_ALLOW_HOSTS` still works). Outside
+addresses are fetched with the suite's one safe fetch, pinned to the address that was checked.
 
 ## Develop
 

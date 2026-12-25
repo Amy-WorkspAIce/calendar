@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from amy_common.fetch import Allow, allow_hosts
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,11 +22,10 @@ class Settings(BaseSettings):
 
     static_dir: Path = Path("/app/static")
 
-    def allow_hosts(self) -> set[str]:
-        """Hosts inside the network that calendar addresses and ntfy may reach."""
-        return {
-            h.strip().lower().rstrip(".") for h in self.calendar_allow_hosts.split(",") if h.strip()
-        }
+    def allow_hosts(self) -> Allow:
+        """Hosts inside the network that calendar addresses and ntfy may reach: the suite's
+        ``AMY_FETCH_ALLOW_HOSTS`` plus the older ``AMY_CALENDAR_ALLOW_HOSTS``."""
+        return allow_hosts(extra=self.calendar_allow_hosts)
 
 
 @lru_cache

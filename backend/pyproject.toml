@@ -1,6 +1,6 @@
 [project]
 name = "amy-calendar"
-version = "0.6.0"
+version = "0.6.1"
 description = "Calendar: your events, shared calendars and Tasks on one calendar, for Amy-WorkspAIce."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
@@ -13,7 +13,7 @@ dependencies = [
     "recurring-ical-events>=3",
     "python-dateutil>=2.9",
     "tzdata>=2024.1",
-    "amy-common @ https://github.com/Amy-WorkspAIce/common/archive/refs/tags/v0.25.2.tar.gz",
+    "amy-common @ https://github.com/Amy-WorkspAIce/common/archive/refs/tags/v0.27.0.tar.gz",
 ]
 
 [project.optional-dependencies]

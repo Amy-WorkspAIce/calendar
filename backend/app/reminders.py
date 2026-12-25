@@ -12,10 +12,8 @@ import datetime as dt
 import json
 import logging
 
-import httpx
-
 from app.calendars import OWNER, Calendars
-from app.fetch import FetchError, check_url
+from app.fetch import FetchError, post
 from app.times import UTC, expand, zone
 
 log = logging.getLogger(__name__)
@@ -96,22 +94,15 @@ class Reminders:
         if not url:
             return False
         title, message = self.text(item, s["timezone"])
-        try:
-            url = await check_url(url, self.c.allow)
-        except FetchError as exc:
-            log.warning("Not sending a reminder to %s's ntfy: %s", owner, exc)
-            return False
         headers = {"Title": header_text(title), "Tags": "calendar"}
         if s.get("ntfy_token"):
             headers["Authorization"] = f"Bearer {s['ntfy_token']}"
         try:
-            resp = await self.c.http().post(
-                url, content=message.encode(), headers=headers, timeout=10, follow_redirects=False
-            )
-            return resp.status_code < 400
-        except httpx.HTTPError as exc:
-            log.warning("Couldn't send a reminder through ntfy: %s", exc.__class__.__name__)
+            status = await post(self.c.http(), url, self.c.allow, message.encode(), headers)
+        except FetchError as exc:
+            log.warning("Not sending a reminder to %s's ntfy: %s", owner, exc)
             return False
+        return status < 400
 
     async def tick(self, at: dt.datetime | None = None) -> int:
         at = at or dt.datetime.now(UTC)
