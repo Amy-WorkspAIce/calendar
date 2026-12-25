@@ -7,6 +7,7 @@ import { addDays, addMinutes, browserZone, fmt, fromYmd, hm, momentOf, reminderT
 import { chooseScope } from "./scope";
 import { TaskBits, taskClass, taskLink, taskSummary } from "./TaskBits";
 import { useSuiteTheme } from "@amy-workspaice/suite/theme";
+import { PersonPicker, suggestFrom } from "@amy-workspaice/suite/picker";
 
 export type Draft =
   | { kind: "new"; start?: Date; end?: Date; allDay?: boolean }
@@ -144,7 +145,7 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
   const [initial, setInitial] = useState<EventInput | null>(null);
   const [busy, setBusy] = useState(false);
   const [guest, setGuest] = useState("");
-  const [people, setPeople] = useState<string[]>([]);
+  const search = useMemo(() => suggestFrom((path) => ctx.api.raw(path)), [ctx.api]);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const occurrence = draft.kind === "new" ? null : draft.occurrence;
 
@@ -163,13 +164,6 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
         onClose();
       });
   }, [draft, ctx.api]);
-
-  useEffect(() => {
-    ctx.api
-      .people()
-      .then((p) => setPeople(p.map((x) => x.username)))
-      .catch(() => setPeople([]));
-  }, [ctx.api]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("dialog[open]") && onClose();
@@ -263,8 +257,8 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
     }
   };
 
-  const addGuest = () => {
-    const name = guest.trim().replace(/^@/, "");
+  const addGuest = (picked?: string) => {
+    const name = (picked ?? guest).trim().replace(/^@/, "");
     if (name && !form.guests.some((g) => g.toLowerCase() === name.toLowerCase())) set("guests", [...form.guests, name]);
     setGuest("");
   };
@@ -401,24 +395,16 @@ export function EventDrawer({ ctx, draft, onClose }: { ctx: Ctx; draft: Draft; o
         </div>
         {editable && (
           <div className="row">
-            <input
-              list="people"
+            <PersonPicker
+              search={search}
               value={guest}
-              placeholder="Add someone by username"
-              onChange={(e) => setGuest(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addGuest();
-                }
-              }}
+              onChange={setGuest}
+              onPick={(name) => addGuest(name)}
+              exclude={form.guests}
+              label="Guest"
+              placeholder="Add someone by name or username"
             />
-            <datalist id="people">
-              {people.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-            <button onClick={addGuest} disabled={!guest.trim()}>
+            <button onClick={() => addGuest()} disabled={!guest.trim()}>
               Add
             </button>
             {form.guests.length > 0 && (
